@@ -6,6 +6,7 @@ data/
 *.tvim
 *.db
 *.json
+!.mcp.json
 
 # Python
 __pycache__/

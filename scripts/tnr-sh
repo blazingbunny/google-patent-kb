@@ -1,0 +1,47 @@
+#!/bin/bash
+# tnr-sh — SSH wrapper that forces screen usage for Thunder Compute.
+#
+# Usage:
+#   tnr-sh <host> run <session> <command>   — Run command in a screen session
+#   tnr-sh <host> attach [session]          — Attach to screen session
+#   tnr-sh <host> tail [session]            — Tail screen session's hardcopy log
+#   tnr-sh <host> ls                        — List screen sessions
+#   tnr-sh <host> kill [session]            — Kill a screen session
+#
+# Why: raw SSH + background (&) on Thunder Compute creates silent PID leaks.
+# screen gives persistence and visibility.
+
+HOST="${1:?Usage: tnr-sh <host> run|attach|tail|ls|kill <args>}"
+SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null $HOST"
+
+shift
+case "${1:-ls}" in
+  run)
+    SESSION="${2:?Usage: tnr-sh $HOST run <session> <command>}"
+    shift 2
+    # Base64-encode to avoid quoting hell through SSH+screen
+    CMD_B64=$(printf '%s' "$*" | base64 -w0)
+    $SSH "screen -dmS '$SESSION' bash -c 'echo $CMD_B64 | base64 -d | bash'"
+    echo "Started screen session '$SESSION' on $HOST"
+    ;;
+  attach)
+    SESSION="${2:-pipeline}"
+    exec $SSH -tt "screen -r $SESSION 2>/dev/null || screen -x $SESSION"
+    ;;
+  tail)
+    SESSION="${2:-pipeline}"
+    # screen hardcopy (-X hardcopy -h) copies scrollback to hardcopy.N
+    $SSH "screen -S '$SESSION' -X hardcopy -h /tmp/screen-tail-\$\$ 2>/dev/null && cat /tmp/screen-tail-\$\$ && rm -f /tmp/screen-tail-\$\$"
+    ;;
+  ls)
+    $SSH "screen -ls | grep -v 'Socket in'"
+    ;;
+  kill)
+    SESSION="${2:-pipeline}"
+    $SSH "screen -S '$SESSION' -X quit 2>/dev/null; pkill -f 'SCREEN.*$SESSION' 2>/dev/null; echo 'Killed $SESSION'"
+    ;;
+  *)
+    echo "Usage: tnr-sh <host> run|attach|tail|ls|kill [args]"
+    exit 1
+    ;;
+esac

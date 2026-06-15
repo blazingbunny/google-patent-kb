@@ -122,6 +122,10 @@ python pipeline.py --cpc G06F16 --cpc G06N --cpc G06F40 --output ./data/search_p
 - ~$5 for vast.ai GPU rental (RTX 4090, ~10 hrs)
 - 125 GB RAM server for full US corpus; ~3 GB for search-engine subset
 
+## Built on turbovec
+
+Vector indexing and ANN search are powered by [turbovec](https://github.com/RyanCodrai/turbovec) — a fast, memory-mapped vector index for CPU-only inference. The `.tvim` format allows the 24M-vector corpus to be searched in milliseconds on a CPU machine without loading the full index into RAM.
+
 ## License
 
 MIT

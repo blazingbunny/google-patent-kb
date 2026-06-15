@@ -71,7 +71,7 @@ class Config:
     country: str = "US"                    # Jurisdiction
     years: Optional[tuple] = None          # (start, end) e.g. (2015, 2026)
     batch_size: int = 5_000               # Rows per BigQuery page
-    max_chunks_per_batch: int = 64_000    # Chunks before embed + index flush
+    max_chunks_per_batch: int = 16_000    # Chunks before embed + index flush (lower = faster feedback)
     max_bytes_billed: int = 2_000_000_000_000  # Hard BigQuery cost cap (~2 TB).
                                           # Queries exceeding this ERROR at $0
                                           # instead of billing. ~1.5 TB is the
@@ -84,7 +84,7 @@ class Config:
     #   "sentence-transformers/all-MiniLM-L6-v2"    → 384-dim, fast
     #   "BAAI/bge-base-en-v1.5"                     → 768-dim, good
     #   "BAAI/bge-large-en-v1.5"                    → 1024-dim, best quality
-    embed_batch_size: int = 512            # GPU batch size for embedding
+    embed_batch_size: int = 1024           # GPU batch size for embedding (1024 sweet spot on A100/3090)
     chunk_max_tokens: int = 512           # Max tokens per description chunk
 
     # Index
@@ -744,6 +744,10 @@ class EmbedIndexPipeline:
         )
         self.dim = self.model.get_sentence_embedding_dimension()
         log.info(f"  Embedding dimension: {self.dim}")
+        # Use fp16 for ~3-4x throughput on A100 (tensor core acceleration)
+        # A100 has 312 TFLOPS fp16 vs 19.5 TFLOPS fp32 — massive win
+        self.model.half()
+        log.info("  Converted model to fp16 precision for tensor core acceleration")
 
         from turbovec import IdMapIndex
         if existing_index_path and Path(existing_index_path).exists():
@@ -991,9 +995,9 @@ def main():
                         help="Quantization bits (2 or 4, default: 4)")
     parser.add_argument("--model", default="BAAI/bge-large-en-v1.5",
                         help="Embedding model (default: bge-large-en-v1.5)")
-    parser.add_argument("--batch-size", type=int, default=512,
-                        help="GPU embedding batch size (default: 512 for 24GB GPUs; "
-                             "use 32 on a 16GB T4, 16 if it still OOMs)")
+    parser.add_argument("--batch-size", type=int, default=1024,
+                        help="GPU embedding batch size (default: 1024 for A100/3090; "
+                             "use 512 for smaller GPUs, 32 on a T4)")
     parser.add_argument("--max-gb-billed", type=float, default=2000.0,
                         help="Hard BigQuery cost cap in GB (default: 2000 = 2 TB). "
                              "Queries scanning more ERROR at $0 instead of billing.")

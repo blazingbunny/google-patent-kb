@@ -32,6 +32,8 @@ from typing import Optional
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 logging.basicConfig(
@@ -75,6 +77,9 @@ class PatentSearchEngine:
         self.allowlist_limit = allowlist_limit
         self._conn = sqlite3.connect(meta_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA mmap_size=30000000000")   # 30 GB mmap — keeps pages hot across queries
+        self._conn.execute("PRAGMA cache_size=-2000000")     # 2 GB page cache
+        self._conn.execute("PRAGMA temp_store=MEMORY")
         log.info("  Ready")
 
     def search(
@@ -86,8 +91,10 @@ class PatentSearchEngine:
         chunk_type: Optional[str] = None,
         years: Optional[tuple] = None,
         publication_number: Optional[str] = None,
+        mmr_lambda: Optional[float] = None,
+        mmr_oversample: int = 3,
     ) -> dict:
-        """Full search: embed → vector search → metadata join."""
+        """Full search: embed → vector search → metadata join → optional MMR rerank."""
         t0 = time.time()
 
         # 1. Embed query
@@ -112,9 +119,10 @@ class PatentSearchEngine:
                         "total_results": 0,
                     }
 
-        # 3. Vector search
+        # 3. Vector search — oversample if MMR requested
+        fetch_k = k * mmr_oversample if mmr_lambda is not None else k
         t1 = time.time()
-        kwargs = {"k": k}
+        kwargs = {"k": fetch_k}
         if allowlist is not None:
             kwargs["allowlist"] = allowlist
         scores, ids = self.index.search(query_vec, **kwargs)
@@ -123,16 +131,27 @@ class PatentSearchEngine:
         # 4. Fetch metadata for results
         results = self._fetch_chunks(ids[0], scores[0])
 
+        # 5. MMR rerank if requested
+        t_mmr = 0.0
+        if mmr_lambda is not None and len(results) > k:
+            t2 = time.time()
+            results = self._mmr_rerank(query_vec[0], results, k, mmr_lambda)
+            t_mmr = (time.time() - t2) * 1000
+
         total_ms = (time.time() - t0) * 1000
+
+        timing = {
+            "embed_ms": round(t_embed * 1000, 1),
+            "search_ms": round(t_search * 1000, 1),
+            "total_ms": round(total_ms, 1),
+        }
+        if mmr_lambda is not None:
+            timing["mmr_ms"] = round(t_mmr, 1)
 
         return {
             "query": query,
             "results": results,
-            "timing": {
-                "embed_ms": round(t_embed * 1000, 1),
-                "search_ms": round(t_search * 1000, 1),
-                "total_ms": round(total_ms, 1),
-            },
+            "timing": timing,
             "total_results": len(results),
             "filters_applied": {
                 "cpc": cpc_filter,
@@ -141,6 +160,43 @@ class PatentSearchEngine:
                 "years": years,
             },
         }
+
+    def _mmr_rerank(
+        self,
+        query_vec: np.ndarray,
+        candidates: list,
+        k: int,
+        lam: float,
+    ) -> list:
+        """Maximum Marginal Relevance reranking.
+
+        lam=1.0 → pure relevance (same as top-k)
+        lam=0.0 → pure diversity
+        lam=0.7 → recommended default
+        """
+        texts = [r["chunk_text"] for r in candidates]
+        vecs = np.asarray(
+            self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False),
+            dtype=np.float32,
+        )
+        query_sims = np.array([r["similarity"] for r in candidates], dtype=np.float32)
+
+        selected, remaining = [], list(range(len(candidates)))
+        while remaining and len(selected) < k:
+            if not selected:
+                best = max(remaining, key=lambda i: query_sims[i])
+            else:
+                sel_vecs = vecs[selected]
+                best, best_score = None, -1e9
+                for i in remaining:
+                    max_doc_sim = float(np.max(sel_vecs @ vecs[i]))
+                    score = lam * query_sims[i] - (1 - lam) * max_doc_sim
+                    if score > best_score:
+                        best, best_score = i, score
+            selected.append(best)
+            remaining.remove(best)
+
+        return [candidates[i] for i in selected]
 
     def _resolve_filters(self, cpc, assignee, chunk_type, years, publication_number=None):
         """Resolve metadata filters to chunk_id allowlist."""
@@ -277,6 +333,8 @@ class SearchRequest(BaseModel):
     year_start: Optional[int] = None
     year_end: Optional[int] = None
     publication_number: Optional[str] = None
+    mmr_lambda: Optional[float] = None   # 0=max diversity, 1=pure relevance; 0.7 recommended
+    mmr_oversample: int = 3              # fetch k*oversample candidates before MMR
 
 
 class SearchResponse(BaseModel):
@@ -311,6 +369,8 @@ def search(req: SearchRequest):
         chunk_type=req.chunk_type,
         years=years,
         publication_number=req.publication_number,
+        mmr_lambda=req.mmr_lambda,
+        mmr_oversample=req.mmr_oversample,
     )
 
 
@@ -324,13 +384,16 @@ def search_get(
     year_start: Optional[int] = Query(None),
     year_end: Optional[int] = Query(None),
     publication_number: Optional[str] = Query(None, description="Filter by patent number (any format)"),
+    mmr_lambda: Optional[float] = Query(None, description="MMR lambda: 0=max diversity, 1=pure relevance (0.7 recommended)"),
+    mmr_oversample: int = Query(3, description="Candidate pool multiplier for MMR (fetch k*oversample before reranking)"),
 ):
     if engine is None:
         raise HTTPException(503, "Search engine not loaded")
     years = (year_start, year_end) if year_start and year_end else None
     return engine.search(q, k=k, cpc_filter=cpc, assignee_filter=assignee,
                          chunk_type=chunk_type, years=years,
-                         publication_number=publication_number)
+                         publication_number=publication_number,
+                         mmr_lambda=mmr_lambda, mmr_oversample=mmr_oversample)
 
 
 @app.get("/patent/{patent_number}")
@@ -378,6 +441,21 @@ def stats():
         "chunks_by_type": by_type,
         "vectors_in_index": len(engine.index),
     }
+
+
+# ---------------------------------------------------------------------------
+# Serve the single-page UI
+# ---------------------------------------------------------------------------
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/")
+    def root():
+        return FileResponse(str(STATIC_DIR / "index.html"))
+else:
+    log.warning("No static/ directory found — UI not served at /")
 
 
 # ---------------------------------------------------------------------------

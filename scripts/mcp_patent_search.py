@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
 """
 turbovec MCP server — patent semantic search
-Runs locally (stdio), calls patent search service on argus via Tailscale.
+SSE transport (Starlette, port 8083). Connects to patent query service
+(port 8082) and distill service (port 8084) via localhost — runs
+co-located on the patent KB server (193.70.33.204).
 
-Usage (for testing):
-  python3 tmp/mcp_patent_search.py
+Registered in ~/.claude/mcp.json as:
+  {"mcpServers": {"patent-kb": {"url": "https://patents.adriandelrosario.live/mcp/sse"}}}
 
-Registered in ~/.claude/mcp.json so every Claude Code session has access.
+DO NOT convert this to stdio_server — SSE is intentional.
 """
 
 import json
 import asyncio
 import httpx
 from mcp.server import Server
-from mcp.server.stdio import stdio_server
+from mcp.server.sse import SseServerTransport
 from mcp import types
+from starlette.applications import Starlette
+from starlette.routing import Mount, Route
+from starlette.requests import Request
+import os
 
-ARGUS_URL = "https://patents.adriandelrosario.live"
-DISTILL_URL = "https://patents.adriandelrosario.live/distill-svc"  # nginx → port 8084
+ARGUS_URL = "http://localhost:8082"
+DISTILL_URL = os.environ.get("PATENT_DISTILL_URL", "http://localhost:8085")
 TIMEOUT = 90.0  # first query cold-starts the model (~10s) + vector search + MMR re-encode
 
 TOOL_INDEX_URI = "patent-kb:///tools"
@@ -61,15 +67,17 @@ Fetches seed patent, extracts citations from description, follows N hops deep.
 Params: `patent_number`*, `depth` (2, max 3), `max_per_hop` (3, max 5)
 
 ### get_patent
-**Use when**: reading full claims + description for a specific known patent number.
-Returns all chunks (title, abstract, claims, description sections, up to 20).
+**Use when**: you have a specific patent number and want to deep-read its full claims or technical implementation.
+Returns all chunk types (abstract, individual claims, description sections) + metadata (assignee, dates, CPC/IPC, Google Patents link). Capped at 20 chunks.
+If you don't have a number yet, use `patent_search` or `patent_search_mmr` first.
 Params: `patent_number`* (any format: US-8370282-B1 or US8370282B1)
 
 ### patent_distill
-**Use when**: patents on the same topic use different terminology and you want the raw shared signal.
+**Use when**: patents on the same topic use wildly different words and you want the shared concept independent of terminology. Use instead of patent_search when terminology varies across assignees or filing strategies.
 Example: "what single concept connects all these click-signal patents".
-Fetches candidates, averages their vectors into a centroid, searches by the centroid (no text), returns the nearest text to centroid as a human label.
-Params: `query`*, `k` (10), `candidate_n` (30), + all patent_search filters
+Two-pass: (1) fetch `candidate_n` candidates, average their vectors into a centroid; (2) search by centroid vector (no text). Returns `centroid_label` (chunk nearest the centroid — plain-English name for the shared concept) + k patents anchored to it.
+`candidate_n` controls centroid stability (larger = more stable but pulls toward the common interpretation). `mmr_lambda` is optional — omit to skip diversity reranking. Results are deduplicated by patent_number (each patent appears at most once).
+Params: `query`*, `k` (10), `candidate_n` (30), `mmr_lambda` (optional, 0.7 rec.), `mmr_oversample` (3), + all patent_search filters
 
 ### patent_stats
 **Use when**: confirming the index is loaded before a research session.
@@ -154,9 +162,14 @@ async def list_tools() -> list[types.Tool]:
         types.Tool(
             name="get_patent",
             description=(
-                "Fetch full metadata and all text chunks for a specific patent "
-                "by its publication number (e.g. 'US-20130063264-A1' or 'US20130063264A1'). "
-                "Returns title, assignee, dates, CPC/IPC codes, claims, description chunks."
+                "Read the full text of a specific patent you already know by number. "
+                "Returns all chunk types — abstract, individual claims, description sections — "
+                "plus metadata (assignee, filing/publication dates, CPC/IPC codes, Google Patents link). "
+                "Capped at 20 chunks to avoid token flood. "
+                "Use when you have a patent number from search results, citation chains, or external "
+                "research and want to deep-read its claims or technical implementation. "
+                "If you don't have a number yet, use patent_search or patent_search_mmr first. "
+                "Accepts any format: 'US-8370282-B1' or 'US8370282B1'."
             ),
             inputSchema={
                 "type": "object",
@@ -292,13 +305,21 @@ async def list_tools() -> list[types.Tool]:
         types.Tool(
             name="patent_distill",
             description=(
-                "Find the hidden shared signal connecting patents that use different words for the same idea. "
-                "Searches broadly for candidates, averages their embedding vectors into a centroid, then "
-                "searches again using that centroid vector — no text involved in the second pass. "
-                "Returns the chunk nearest to the centroid as a plain-English label for the shared concept, "
-                "plus the patents most anchored to it. "
-                "Use when: patents on the same topic keep sounding different, you suspect multiple filing "
-                "strategies for one idea, or you want to strip away terminology and find the raw semantic core."
+                "Strip away terminology and find the raw shared concept underneath. "
+                "Two-pass algorithm: (1) fetch candidate_n chunks matching the query text, average their "
+                "embedding vectors into a centroid; (2) search the index using that centroid vector — "
+                "no text in the second pass, pure geometry. "
+                "Returns two things: centroid_label (the single chunk of text geometrically nearest to "
+                "the averaged embedding — a plain-English name for what the candidates share) and the "
+                "k patents whose vectors sit closest to that centroid. "
+                "candidate_n controls stability: larger pools average out more noise but pull the centroid "
+                "toward the most common interpretation (30 is a good default). "
+                "mmr_lambda is optional — include it to add diversity reranking to the final results; "
+                "omit it to skip MMR entirely. "
+                "Results are deduplicated by patent_number so each patent appears at most once. "
+                "Use instead of patent_search when: patents on the same topic use wildly different words, "
+                "you suspect multiple filing strategies for one underlying idea, or you want to find the "
+                "semantic core independent of how any specific assignee worded their claims."
             ),
             inputSchema={
                 "type": "object",
@@ -637,10 +658,38 @@ async def call_tool(name: str, arguments: dict) -> list[types.TextContent]:
             raise ValueError(f"Unknown tool: {name}")
 
 
-async def main():
-    async with stdio_server() as (read_stream, write_stream):
-        await app.run(read_stream, write_stream, app.create_initialization_options())
+from contextlib import asynccontextmanager
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
+# Legacy SSE transport (kept for backward compat)
+sse = SseServerTransport("/mcp/messages/")
+
+# Streamable HTTP transport (MCP 2025-03-26 — required by Claude Code 2.1+)
+session_manager = StreamableHTTPSessionManager(app, stateless=True)
+
+
+async def handle_sse(request: Request):
+    async with sse.connect_sse(
+        request.scope, request.receive, request._send
+    ) as streams:
+        await app.run(streams[0], streams[1], app.create_initialization_options())
+
+
+@asynccontextmanager
+async def lifespan(app_):
+    async with session_manager.run():
+        yield
+
+
+starlette_app = Starlette(
+    lifespan=lifespan,
+    routes=[
+        Route("/mcp/sse", endpoint=handle_sse),
+        Mount("/mcp/messages/", app=sse.handle_post_message),
+        Mount("/mcp/", app=session_manager.handle_request),
+    ]
+)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import uvicorn
+    uvicorn.run(starlette_app, host="127.0.0.1", port=8083)

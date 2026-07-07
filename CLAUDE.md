@@ -55,6 +55,8 @@ down service with the right env. Source: `scripts/patent_kb_up.sh`.
 **After an MCP restart**, connected clients get orphaned SSE sessions and every
 tool returns `-32602` until they reconnect (`/mcp`, or a fresh session).
 
-**Known slow path:** distill with an `assignee=` filter — its `_allowlist()`
-does a `LIKE '%…%'` JOIN over the 24M-row chunks table (unindexed). Unfiltered
-and `cpc=`-filtered distill return in ~2.5s.
+**Timing:** unfiltered/`cpc=` distill ~2.5s; `assignee=` filter ~7s warm (the
+`_allowlist()` `LIKE '%…%'` scan adds ~5s — same cost as query_service, fine).
+The **first** call after a (re)start cold-loads the model and can take minutes —
+that's startup, not the filter. Deployed `mcp_server.py` is kept in sync with
+repo `scripts/mcp_patent_search.py` (StreamableHTTP transport + env-aware URLs).

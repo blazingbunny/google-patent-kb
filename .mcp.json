@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "patent-kb": {
-      "type": "sse",
-      "url": "https://patents.adriandelrosario.live/mcp/sse"
-    }
-  }
-}

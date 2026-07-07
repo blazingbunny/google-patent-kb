@@ -19,3 +19,42 @@ This causes background processes to accumulate as orphan PIDs. Screen
 provides persistent sessions with proper lifecycle management.
 
 See `scripts/tnr-sh` and `gotchas.md` for details.
+
+## patent-kb MCP server — SSE, never stdio
+
+The patent-kb MCP server runs as **SSE** on `193.70.33.204`, port 8083.
+`~/.claude/mcp.json` connects via URL — do NOT convert it to stdio:
+
+```json
+{ "mcpServers": { "patent-kb": { "url": "https://patents.adriandelrosario.live/mcp/sse" } } }
+```
+
+Screen session: `patent_kb_mcp` (user `adrian`). Logs: `~/patent_kb/mcp_sse.log`.
+Source: `scripts/mcp_patent_search.py` → deployed as `~/patent_kb/mcp_server.py`.
+
+### Backend services (3 screen sessions)
+
+The MCP (`:8083`) is a thin SSE proxy in front of two backends that both
+mmap the same index files (shared page cache — not duplicated in RAM):
+
+| Screen           | Port | Serves                                                    |
+| ---------------- | ---- | --------------------------------------------------------- |
+| `patent_kb_full` | 8082 | search / MMR / get_patent / chain / stats                 |
+| `patent_distill` | 8085 | `patent_distill` only                                     |
+| `patent_kb_mcp`  | 8083 | SSE MCP, proxies to both                                  |
+
+**Distill port gotcha:** `mcp_server.py` defaults `PATENT_DISTILL_URL` to
+`localhost:8084`, but **8084 is squatted by an unrelated root process**
+(`kt/mcp_server.py`). So distill runs on **8085** and the MCP must be started
+with `PATENT_DISTILL_URL=http://localhost:8085` — otherwise `patent_distill`
+404s while every other tool works.
+
+**Bring the stack up (idempotent):** `~/patent_kb/patent_kb_up.sh` — starts any
+down service with the right env. Source: `scripts/patent_kb_up.sh`.
+
+**After an MCP restart**, connected clients get orphaned SSE sessions and every
+tool returns `-32602` until they reconnect (`/mcp`, or a fresh session).
+
+**Known slow path:** distill with an `assignee=` filter — its `_allowlist()`
+does a `LIKE '%…%'` JOIN over the 24M-row chunks table (unindexed). Unfiltered
+and `cpc=`-filtered distill return in ~2.5s.

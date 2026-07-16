@@ -1,0 +1,5 @@
+[mcp_servers.patent-kb]
+url = "https://patents.adriandelrosario.live/mcp/sse"
+http_headers = { "X-API-Key" = "L2LGSsTz9U3699_zxBApjHXBd1Mf5-svwCIt-2_MLxw" }
+tool_timeout_sec = 120
+enabled = true

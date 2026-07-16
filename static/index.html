@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patent KB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --blue: #1a0dab;
+  --green: #006621;
+  --red: #cc0000;
+  --font: Arial, 'Noto Sans', sans-serif;
+  --font-serif: 'Times New Roman', Times, serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #fff; color: #000; font-family: var(--font); font-size: 13px; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---- LOGO ---- */
+.logo-big {
+  font-size: 80px;
+  font-family: var(--font-serif);
+  letter-spacing: -2px;
+  line-height: 1;
+  user-select: none;
+}
+.logo-sm {
+  font-size: 28px;
+  font-family: var(--font-serif);
+  letter-spacing: -1px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.c1 { color: #3366cc; }
+.c2 { color: #cc0000; }
+.c3 { color: #f4b400; }
+.c4 { color: #3366cc; }
+.c5 { color: #0f9d58; }
+.c6 { color: #cc0000; }
+.c7 { color: #f4b400; }
+.c8 { color: #3366cc; }
+
+/* ---- HOME VIEW ---- */
+.home-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 80px;
+}
+.home-view.hidden { display: none; }
+
+.corpus-count {
+  font-size: 14px;
+  color: #444;
+  margin: 8px 0 20px;
+}
+
+.home-search-area {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+.home-input-col { display: flex; flex-direction: column; align-items: center; }
+.home-search-input {
+  width: 580px;
+  padding: 8px 10px;
+  font-size: 16px;
+  border: 1px solid #b9b9b9;
+  outline: none;
+}
+.home-search-input:focus { border-color: #4d90fe; box-shadow: 0 1px 5px rgba(0,0,0,0.2); }
+.home-btns { display: flex; gap: 8px; margin-top: 12px; }
+.home-btn {
+  padding: 6px 18px;
+  font-size: 13px;
+  background: #f5f5f5;
+  border: 1px solid #d9d9d9;
+  cursor: pointer;
+  font-family: var(--font);
+  color: #333;
+  border-radius: 2px;
+}
+.home-btn:hover { border-color: #999; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+
+.home-adv-links {
+  display: flex;
+  flex-direction: column;
+  margin-left: 14px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 2;
+}
+.home-adv-links a::before { content: '• '; color: #000; }
+
+/* ---- RESULTS VIEW ---- */
+.results-view { display: none; }
+.results-view.visible { display: block; }
+
+.results-topbar {
+  border-bottom: 1px solid #ebebeb;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.results-input {
+  width: 460px;
+  padding: 6px 8px;
+  font-size: 14px;
+  border: 1px solid #b9b9b9;
+  outline: none;
+}
+.results-input:focus { border-color: #4d90fe; }
+.results-btn {
+  padding: 6px 14px;
+  font-size: 13px;
+  background: #f5f5f5;
+  border: 1px solid #d9d9d9;
+  cursor: pointer;
+  font-family: var(--font);
+  border-radius: 2px;
+}
+.results-btn:hover { border-color: #999; }
+.adv-link { font-size: 12px; }
+
+/* Filters */
+.filters-panel {
+  display: none;
+  padding: 8px 16px 10px;
+  background: #fafafa;
+  border-bottom: 1px solid #ebebeb;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.filters-panel.open { display: flex; }
+.filter-group { display: flex; flex-direction: column; gap: 3px; }
+.filter-group label {
+  font-size: 10px; font-weight: bold;
+  color: #666; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.filter-group select,
+.filter-group input {
+  padding: 4px 6px; border: 1px solid #ccc;
+  font-size: 12px; font-family: var(--font); outline: none;
+}
+.filter-group select:focus, .filter-group input:focus { border-color: #4d90fe; }
+.year-range { display: flex; gap: 4px; align-items: center; }
+.year-range input { width: 78px; }
+
+/* Body layout */
+.results-body { display: flex; padding: 8px 0 40px; }
+.results-sidebar {
+  width: 170px;
+  padding: 4px 16px 0;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #555;
+  border-right: 1px solid #ebebeb;
+}
+.results-main { flex: 1; max-width: 660px; padding: 4px 24px; }
+.results-meta { color: #666; font-size: 12px; margin-bottom: 14px; }
+
+/* Result item */
+.result-item { margin-bottom: 22px; }
+.result-title {
+  font-size: 17px;
+  color: var(--blue);
+  cursor: pointer;
+  display: block;
+  line-height: 1.3;
+  margin-bottom: 2px;
+}
+.result-title:hover { text-decoration: underline; }
+.result-url { color: var(--green); font-size: 12px; margin-bottom: 3px; }
+.result-snippet { font-size: 13px; line-height: 1.55; color: #000; }
+.result-footer { font-size: 11px; color: #666; margin-top: 3px; }
+.chunk-tag {
+  font-size: 10px; font-weight: bold; text-transform: uppercase;
+  padding: 0 5px; border: 1px solid #ccc; color: #666; background: #f5f5f5;
+  margin-left: 4px;
+}
+
+/* Sidebar stats */
+.health-row { display: flex; align-items: center; gap: 5px; margin-bottom: 10px; }
+.health-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.health-dot.ok { background: #0f9d58; }
+.health-dot.err { background: var(--red); }
+.health-dot.loading { background: #ccc; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:.3} 50%{opacity:1} }
+.stat-row { margin-bottom: 5px; }
+.stat-val { font-weight: bold; color: #000; }
+
+/* Spinner */
+.spinner {
+  width: 22px; height: 22px;
+  border: 3px solid #ddd;
+  border-top-color: #3366cc;
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+  margin: 50px auto;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Detail overlay */
+.detail-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45); z-index: 100;
+  padding: 20px; overflow-y: auto;
+}
+.detail-overlay.open { display: block; }
+.detail-panel {
+  background: #fff; border: 1px solid #ccc;
+  max-width: 900px; margin: 0 auto;
+  padding: 24px; position: relative;
+}
+.detail-close {
+  position: absolute; top: 12px; right: 14px;
+  background: none; border: none;
+  font-size: 20px; cursor: pointer; color: #666;
+}
+.detail-close:hover { color: #000; }
+.detail-title { font-size: 20px; color: var(--blue); margin-bottom: 4px; line-height: 1.3; }
+.detail-pn { color: var(--green); font-size: 13px; margin-bottom: 4px; }
+.detail-assignee { font-size: 13px; color: #555; margin-bottom: 8px; }
+.detail-dates { font-size: 12px; color: #666; margin-bottom: 14px; }
+.detail-section-title {
+  font-size: 13px; font-weight: bold; color: #333;
+  margin: 16px 0 6px; padding-bottom: 3px;
+  border-bottom: 1px solid #ebebeb;
+}
+.detail-chunk {
+  background: #fafafa; border: 1px solid #e8e8e8;
+  padding: 10px 12px; margin-bottom: 8px;
+}
+.detail-chunk-label {
+  font-size: 11px; color: #666; margin-bottom: 5px;
+  display: flex; justify-content: space-between;
+}
+.detail-chunk-text {
+  font-size: 13px; color: #000; line-height: 1.65; white-space: pre-wrap;
+}
+.detail-chunk-text.collapsed {
+  max-height: 160px; overflow: hidden; position: relative;
+}
+.detail-chunk-text.collapsed::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0;
+  height: 50px; background: linear-gradient(transparent, #fafafa);
+}
+.expand-btn {
+  background: none; border: 1px solid #ccc; color: var(--blue);
+  font-size: 12px; padding: 3px 8px; cursor: pointer; margin-top: 5px;
+}
+.expand-btn:hover { text-decoration: underline; }
+.badge {
+  font-size: 10px; font-weight: bold; text-transform: uppercase;
+  padding: 0 5px; border: 1px solid #ccc; color: #555; background: #f5f5f5;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div class="home-view" id="homeView">
+  <div class="logo-big">
+    <span class="c1">P</span><span class="c2">a</span><span class="c3">t</span><span class="c4">e</span><span class="c5">n</span><span class="c6">t</span><span class="c1"> </span><span class="c7">K</span><span class="c8">B</span>
+  </div>
+  <div class="corpus-count" id="homeCount">loading index stats...</div>
+  <div class="home-search-area">
+    <div class="home-input-col">
+      <input class="home-search-input" id="homeInput" type="text" autofocus>
+      <div class="home-btns">
+        <button class="home-btn" id="homeSearchBtn">Search Patents</button>
+        <button class="home-btn" id="luckyBtn">I'm Feeling Lucky</button>
+      </div>
+    </div>
+    <div class="home-adv-links">
+      <a href="#" id="advLinkHome">Advanced Search</a>
+      <a href="#" id="statsLink">Index Stats</a>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div class="results-view" id="resultsView">
+  <div class="results-topbar">
+    <div class="logo-sm" id="logoSmall">
+      <span class="c1">P</span><span class="c2">a</span><span class="c3">t</span><span class="c4">e</span><span class="c5">n</span><span class="c6">t</span><span class="c1"> </span><span class="c7">K</span><span class="c8">B</span>
+    </div>
+    <input class="results-input" id="resultsInput" type="text">
+    <button class="results-btn" id="resultsSearchBtn">Search Patents</button>
+    <a class="adv-link" href="#" id="advLinkResults">Advanced Search</a>
+  </div>
+
+  <div class="filters-panel" id="filtersPanel">
+    <div class="filter-group">
+      <label>Chunk type</label>
+      <select id="filterChunkType">
+        <option value="">All types</option>
+        <option value="title_abstract">Title / Abstract</option>
+        <option value="claim">Claim</option>
+        <option value="claims_all">Claims (fallback)</option>
+        <option value="description">Description</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Assignee</label>
+      <input type="text" id="filterAssignee" placeholder="e.g. Google, Apple">
+    </div>
+    <div class="filter-group">
+      <label>CPC class</label>
+      <input type="text" id="filterCpc" placeholder="e.g. G06N, H01M">
+    </div>
+    <div class="filter-group">
+      <label>Publication year</label>
+      <div class="year-range">
+        <input type="number" id="filterYearStart" placeholder="From" min="1970" max="2030">
+        <span>–</span>
+        <input type="number" id="filterYearEnd" placeholder="To" min="1970" max="2030">
+      </div>
+    </div>
+  </div>
+
+  <div class="results-body">
+    <div class="results-sidebar">
+      <div class="health-row">
+        <span class="health-dot loading" id="healthDot"></span>
+        <span id="healthLabel">connecting...</span>
+      </div>
+      <div id="statsSidebar"></div>
+    </div>
+    <div class="results-main">
+      <div class="results-meta" id="resultsMeta"></div>
+      <div id="resultsList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL OVERLAY -->
+<div class="detail-overlay" id="detailOverlay">
+  <div class="detail-panel">
+    <button class="detail-close" id="detailClose">✕</button>
+    <div id="detailContent"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<script>
+let stats = null;
+let currentQuery = '';
+
+const homeView     = document.getElementById('homeView');
+const resultsView  = document.getElementById('resultsView');
+const homeInput    = document.getElementById('homeInput');
+const resultsInput = document.getElementById('resultsInput');
+const filtersPanel = document.getElementById('filtersPanel');
+const resultsList  = document.getElementById('resultsList');
+const resultsMeta  = document.getElementById('resultsMeta');
+const healthDot    = document.getElementById('healthDot');
+const healthLabel  = document.getElementById('healthLabel');
+const statsSidebar = document.getElementById('statsSidebar');
+const detailOverlay= document.getElementById('detailOverlay');
+const detailContent= document.getElementById('detailContent');
+
+homeInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(homeInput.value); });
+document.getElementById('homeSearchBtn').addEventListener('click', () => doSearch(homeInput.value));
+document.getElementById('luckyBtn').addEventListener('click', doLucky);
+resultsInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(resultsInput.value); });
+document.getElementById('resultsSearchBtn').addEventListener('click', () => doSearch(resultsInput.value));
+document.getElementById('logoSmall').addEventListener('click', goHome);
+document.getElementById('advLinkHome').addEventListener('click', e => { e.preventDefault(); showResults(); filtersPanel.classList.add('open'); });
+document.getElementById('advLinkResults').addEventListener('click', e => { e.preventDefault(); filtersPanel.classList.toggle('open'); });
+document.getElementById('statsLink').addEventListener('click', e => { e.preventDefault(); showIndexStats(); });
+document.getElementById('detailClose').addEventListener('click', () => detailOverlay.classList.remove('open'));
+detailOverlay.addEventListener('click', e => { if (e.target === detailOverlay) detailOverlay.classList.remove('open'); });
+
+async function apiGet(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+async function loadStats() {
+  try {
+    const [h, s] = await Promise.all([apiGet('/health'), apiGet('/stats')]);
+    stats = s;
+    healthDot.className = 'health-dot ok';
+    healthLabel.textContent = 'connected';
+    const v = s.vectors_in_index.toLocaleString();
+    const n = s.n_patents.toLocaleString();
+    document.getElementById('homeCount').textContent = `Search ${v} SEO relevant patent vectors across ${n} patents`;
+    statsSidebar.innerHTML = `
+      <div class="stat-row"><span class="stat-val">${n}</span> patents</div>
+      <div class="stat-row"><span class="stat-val">${s.n_chunks.toLocaleString()}</span> chunks</div>
+      <div class="stat-row"><span class="stat-val">${v}</span> vectors</div>
+    `;
+  } catch(e) {
+    healthDot.className = 'health-dot err';
+    healthLabel.textContent = 'offline';
+    document.getElementById('homeCount').textContent = 'Could not connect to index';
+  }
+}
+loadStats();
+
+function goHome() {
+  homeView.classList.remove('hidden');
+  resultsView.classList.remove('visible');
+  homeInput.value = currentQuery;
+  homeInput.focus();
+}
+
+function showResults() {
+  homeView.classList.add('hidden');
+  resultsView.classList.add('visible');
+}
+
+async function doSearch(q) {
+  q = (q || '').trim();
+  if (!q) return;
+  currentQuery = q;
+  showResults();
+  resultsInput.value = q;
+  resultsList.innerHTML = '<div class="spinner"></div>';
+  resultsMeta.textContent = '';
+
+  const p = new URLSearchParams({ q, k: 20 });
+  const ct = document.getElementById('filterChunkType').value;
+  const as = document.getElementById('filterAssignee').value.trim();
+  const cp = document.getElementById('filterCpc').value.trim();
+  const ys = document.getElementById('filterYearStart').value;
+  const ye = document.getElementById('filterYearEnd').value;
+  if (ct) p.set('chunk_type', ct);
+  if (as) p.set('assignee', as);
+  if (cp) p.set('cpc', cp);
+  if (ys) p.set('year_start', ys);
+  if (ye) p.set('year_end', ye);
+
+  try {
+    const data = await apiGet(`/search?${p}`);
+    renderResults(data, q);
+  } catch(e) {
+    resultsList.innerHTML = `<p style="color:var(--red)">Search failed (${e.message})</p>`;
+  }
+}
+
+function renderResults(data, q) {
+  const { results, timing } = data;
+  resultsList.innerHTML = '';
+  if (!results || !results.length) {
+    resultsMeta.textContent = '';
+    resultsList.innerHTML = `
+      <p>Your search — <b>${esc(q)}</b> — did not match any patents.</p>
+      <ul style="margin-top:10px;padding-left:18px;line-height:2;color:#444">
+        <li>Check your spelling</li>
+        <li>Try more general keywords</li>
+        <li>Use <a href="#" onclick="document.getElementById('filtersPanel').classList.add('open');return false">Advanced Search</a> to adjust filters</li>
+      </ul>
+    `;
+    return;
+  }
+
+  resultsMeta.textContent = `About ${results.length.toLocaleString()} results (${timing.total_ms}ms)`;
+  results.forEach(r => {
+    const pct = Math.round(r.similarity * 100);
+    const snippet = cleanText(r.chunk_text || '').substring(0, 260);
+    const assignee = r.assignee ? r.assignee.replace(/[,"].*/, '').trim() : '';
+    const div = document.createElement('div');
+    div.className = 'result-item';
+    div.innerHTML = `
+      <a class="result-title" href="#" data-pn="${esc(r.patent_number)}">${esc(r.title || r.patent_number)}</a>
+      <div class="result-url">patent.kb/${esc(r.patent_number)}<span class="chunk-tag">${r.chunk_type || ''}</span></div>
+      <div class="result-snippet">${esc(snippet)}${snippet.length >= 260 ? '...' : ''}</div>
+      <div class="result-footer">
+        ${assignee ? esc(assignee) + (r.publication_date ? ' &ndash; ' : '') : ''}
+        ${r.publication_date || ''}
+        &nbsp;&middot;&nbsp;<span style="color:#1a0dab">${pct}% match</span>
+        &nbsp;&middot;&nbsp;<a href="${patentUrl(r.patent_number)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">View on Google Patents ↗</a>
+      </div>
+    `;
+    div.querySelector('.result-title').addEventListener('click', e => { e.preventDefault(); loadPatent(r.patent_number); });
+    resultsList.appendChild(div);
+  });
+}
+
+const LUCKY_QUERIES = [
+  'neural network image classification', 'wireless power transfer',
+  'natural language processing', 'autonomous vehicle navigation',
+  'DNA sequencing method', 'semiconductor memory cell',
+  'PageRank link analysis', 'transformer attention mechanism'
+];
+async function doLucky() {
+  const q = LUCKY_QUERIES[Math.floor(Math.random() * LUCKY_QUERIES.length)];
+  homeInput.value = q;
+  await doSearch(q);
+}
+
+function showIndexStats() {
+  if (!stats) return;
+  showResults();
+  resultsInput.value = '';
+  currentQuery = '';
+  resultsMeta.textContent = 'Index statistics';
+  const types = Object.entries(stats.chunks_by_type).sort((a,b) => b[1]-a[1]);
+  resultsList.innerHTML = `
+    <table style="border-collapse:collapse;font-size:13px;min-width:320px">
+      <tr><td style="padding:5px 20px 5px 0;color:#666;border-bottom:1px solid #ebebeb">Patents indexed</td>
+          <td style="font-weight:bold;border-bottom:1px solid #ebebeb">${stats.n_patents.toLocaleString()}</td></tr>
+      <tr><td style="padding:5px 20px 5px 0;color:#666;border-bottom:1px solid #ebebeb">Chunks</td>
+          <td style="font-weight:bold;border-bottom:1px solid #ebebeb">${stats.n_chunks.toLocaleString()}</td></tr>
+      <tr><td style="padding:5px 20px 5px 0;color:#666;border-bottom:1px solid #ebebeb">Vectors in index</td>
+          <td style="font-weight:bold;border-bottom:1px solid #ebebeb">${stats.vectors_in_index.toLocaleString()}</td></tr>
+      ${types.map(([t,c]) => `
+      <tr><td style="padding:5px 20px 5px 0;color:#666;border-bottom:1px solid #f5f5f5">${t}</td>
+          <td style="border-bottom:1px solid #f5f5f5">${c.toLocaleString()}</td></tr>`).join('')}
+    </table>
+  `;
+}
+
+async function loadPatent(pn) {
+  detailOverlay.classList.add('open');
+  detailContent.innerHTML = '<div class="spinner"></div>';
+  try {
+    const data = await apiGet(`/patent/${pn}`);
+    renderPatent(data);
+  } catch(e) {
+    detailContent.innerHTML = `<p style="color:var(--red)">Failed to load patent: ${e.message}</p>`;
+  }
+}
+
+function renderPatent(data) {
+  const p = data.patent;
+  let cpcHtml = '', ipcHtml = '';
+  try {
+    const cpc = JSON.parse(p.cpc_codes || '[]');
+    const ipc = JSON.parse(p.ipc_codes || '[]');
+    if (cpc.length) cpcHtml = cpc.slice(0,10).map(c => `<span class="badge">${esc(c)}</span> `).join('');
+    if (ipc.length) ipcHtml = ipc.slice(0,10).map(c => `<span class="badge">${esc(c)}</span> `).join('');
+  } catch(e) {}
+
+  let chunksHtml = '';
+  (data.chunks || []).forEach(c => {
+    const text = c.chunk_text || '';
+    const collapsed = text.length > 600;
+    chunksHtml += `
+      <div class="detail-chunk">
+        <div class="detail-chunk-label">
+          <span><span class="badge">${c.chunk_type}</span> ${esc(c.chunk_label || '')}</span>
+          <span>chunk ${c.chunk_id}</span>
+        </div>
+        <div class="detail-chunk-text ${collapsed ? 'collapsed' : ''}" id="ck-${c.chunk_id}">${esc(text)}</div>
+        ${collapsed ? `<button class="expand-btn" onclick="expandChunk(${c.chunk_id})">Show full text ▾</button>` : ''}
+      </div>`;
+  });
+
+  detailContent.innerHTML = `
+    <div class="detail-title">${esc(p.title || '(no title)')}</div>
+    <div class="detail-pn">patent.kb/${esc(p.patent_number)} &middot; ${esc(p.kind_code || '')} &middot; <a href="${patentUrl(p.patent_number)}" target="_blank" rel="noopener">View on Google Patents ↗</a></div>
+    ${p.assignee ? `<div class="detail-assignee">${esc(p.assignee)}</div>` : ''}
+    <div class="detail-dates">
+      ${p.filing_date ? `Filed: ${p.filing_date}` : ''}
+      ${p.filing_date && p.publication_date ? ' &middot; ' : ''}
+      ${p.publication_date ? `Published: ${p.publication_date}` : ''}
+    </div>
+    ${cpcHtml ? `<div class="detail-section-title">CPC codes</div><div style="margin-bottom:8px">${cpcHtml}</div>` : ''}
+    ${ipcHtml ? `<div class="detail-section-title">IPC codes</div><div style="margin-bottom:8px">${ipcHtml}</div>` : ''}
+    <div class="detail-section-title">Chunks (${(data.chunks||[]).length})</div>
+    ${chunksHtml}
+  `;
+}
+
+function expandChunk(id) {
+  const el = document.getElementById(`ck-${id}`);
+  if (el) { el.classList.remove('collapsed'); el.nextElementSibling?.remove(); }
+}
+
+function esc(s) {
+  if (!s) return '';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function cleanText(s) {
+  if (!s) return '';
+  return s
+    .replace(/[\uE000-\uF8FF]/g, '')  // Private Use Area (renders as boxes)
+    .replace(/[\u2060-\u206F]/g, '')  // invisible math operators
+    .replace(/[\u25A0-\u25FF]/g, '')  // geometric shapes block
+    .replace(/[\u0000-\u001F]/g, '')  // control characters
+    .replace(/\uFFFD/g, '')            // unicode replacement character
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function patentUrl(pn) {
+  return 'https://patents.google.com/patent/' + pn.replace(/-/g, '');
+}
+</script>
+</body>
+</html>

@@ -5,6 +5,10 @@ Build a semantic search knowledge base over US patents using Google Patents Publ
 Query the Google Patents Public Datasets, chunk patents into searchable pieces,
 embed on GPU, and serve fast semantic search from a CPU-only machine.
 
+## Research
+
+- [Programmatic Identification of Trusted Seed Sites for Manipulation-Resistant Web Ranking](research/programmatic-identification-of-trusted-seed-sites.md) — pre-research methodology and experimental design.
+
 ## Architecture
 
 ```

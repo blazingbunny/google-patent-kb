@@ -1,4 +1,4 @@
-# Copy into each repo at .github/workflows/pr_agent.yml
+# (public repo: owner only) Copy into each repo at .github/workflows/pr_agent.yml
 # Comment /review, /describe or /improve on a PR (e.g. when CodeRabbit is rate-limited).
 name: PR Agent
 
@@ -17,7 +17,7 @@ jobs:
     if: >-
       github.event.issue.pull_request &&
       github.event.sender.type != 'Bot' &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      contains(fromJSON('["OWNER"]'), github.event.comment.author_association) &&
       (startsWith(github.event.comment.body, '/review') ||
        startsWith(github.event.comment.body, '/describe') ||
        startsWith(github.event.comment.body, '/improve') ||

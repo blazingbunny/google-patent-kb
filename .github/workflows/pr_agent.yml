@@ -1,0 +1,27 @@
+# (public repo: owner only) Copy into each repo at .github/workflows/pr_agent.yml
+# Comment /review, /describe or /improve on a PR (e.g. when CodeRabbit is rate-limited).
+name: PR Agent
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  pr_agent:
+    # Only on PR comments that start with a PR-Agent command, from trusted users.
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.sender.type != 'Bot' &&
+      contains(fromJSON('["OWNER"]'), github.event.comment.author_association) &&
+      (startsWith(github.event.comment.body, '/review') ||
+       startsWith(github.event.comment.body, '/describe') ||
+       startsWith(github.event.comment.body, '/improve') ||
+       startsWith(github.event.comment.body, '/ask'))
+    uses: blazingbunny/pr-agent-workflows/.github/workflows/pr-agent.yml@main
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
